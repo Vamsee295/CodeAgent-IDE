@@ -19,6 +19,7 @@ import {
   Save,
 } from 'lucide-react';
 import { useIDEStore } from '../../stores/ideStore';
+import { useCommandRegistry } from '../../core/commands';
 
 interface Command {
   id: string;
@@ -43,104 +44,34 @@ export default function CommandPalette() {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const commands: Command[] = [
-    {
-      id: 'ai-chat',
-      label: 'AI: New Chat',
-      icon: <MessageSquare size={15} />,
-      shortcut: 'Ctrl+Shift+L',
-      action: () => { clearAIMessages(); toggleCommandPalette(); },
-    },
-    {
-      id: 'ai-agent',
-      label: 'AI: New Agent',
-      icon: <Wand2 size={15} />,
-      action: () => { setAIMode('agent'); clearAIMessages(); toggleCommandPalette(); },
-    },
-    {
-      id: 'ai-explain',
-      label: 'AI: Explain Selection',
-      icon: <Sparkles size={15} />,
-      action: () => { toggleCommandPalette(); },
-    },
-    {
-      id: 'ai-edit',
-      label: 'AI: Edit Selection',
-      icon: <Pencil size={15} />,
-      shortcut: 'Ctrl+I',
-      action: () => { setAIMode('edit'); toggleCommandPalette(); },
-    },
-    {
-      id: 'ai-fix',
-      label: 'AI: Fix Error',
-      icon: <Bug size={15} />,
-      action: () => { toggleCommandPalette(); },
-    },
-    {
-      id: 'ai-generate',
-      label: 'AI: Generate Code',
-      icon: <Code2 size={15} />,
-      action: () => { toggleCommandPalette(); },
-    },
-    {
-      id: 'ai-model',
-      label: 'AI: Select Model',
-      icon: <Sparkles size={15} />,
-      action: () => {
-        setActiveSettingsTab('ai-providers');
-        toggleSettings();
-        toggleCommandPalette();
-      },
-    },
-    {
-      id: 'view-explorer',
-      label: 'View: Toggle Explorer',
-      icon: <File size={15} />,
-      shortcut: 'Ctrl+Shift+E',
-      action: () => { toggleSidebar(); toggleCommandPalette(); },
-    },
-    {
-      id: 'view-ai',
-      label: 'View: Toggle AI Panel',
-      icon: <Sparkles size={15} />,
-      shortcut: 'Ctrl+Shift+L',
-      action: () => { toggleAIPanel(); toggleCommandPalette(); },
-    },
-    {
-      id: 'view-terminal',
-      label: 'View: Toggle Terminal',
-      icon: <Terminal size={15} />,
-      shortcut: 'Ctrl+`',
-      action: () => { toggleBottomPanel(); toggleCommandPalette(); },
-    },
-    {
-      id: 'file-save',
-      label: 'File: Save',
-      icon: <Save size={15} />,
-      shortcut: 'Ctrl+S',
-      action: () => { toggleCommandPalette(); },
-    },
-    {
-      id: 'settings',
-      label: 'Preferences: Open Settings',
-      icon: <Settings size={15} />,
-      shortcut: 'Ctrl+,',
-      action: () => { toggleSettings(); toggleCommandPalette(); },
-    },
-    {
-      id: 'keyboard',
-      label: 'Preferences: Keyboard Shortcuts',
-      icon: <Keyboard size={15} />,
-      shortcut: 'Ctrl+K Ctrl+S',
-      action: () => { toggleCommandPalette(); },
-    },
-    {
-      id: 'theme',
-      label: 'Preferences: Color Theme',
-      icon: <Palette size={15} />,
-      action: () => { toggleCommandPalette(); },
-    },
-  ];
+  const registry = useCommandRegistry();
+
+  const getIconForCategory = (category: string) => {
+    switch (category) {
+      case 'CodeAgent': return <Code2 size={15} />;
+      case 'File': return <File size={15} />;
+      case 'Edit': return <Pencil size={15} />;
+      case 'Selection': return <Wand2 size={15} />;
+      case 'View': return <FileText size={15} />;
+      case 'Go': return <Search size={15} />;
+      case 'Run': return <Bug size={15} />;
+      case 'Terminal': return <Terminal size={15} />;
+      case 'AI': return <Sparkles size={15} />;
+      case 'Help': return <MessageSquare size={15} />;
+      default: return <Settings size={15} />;
+    }
+  };
+
+  const commands: Command[] = registry.map(cmd => ({
+    id: cmd.id,
+    label: `${cmd.category}: ${cmd.label}`,
+    icon: getIconForCategory(cmd.category),
+    shortcut: cmd.keybinding,
+    action: () => {
+      cmd.action();
+      toggleCommandPalette();
+    }
+  }));
 
   const filtered = query
     ? commands.filter((c) =>
@@ -201,7 +132,7 @@ export default function CommandPalette() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Type a command..."
+          placeholder="Search commands... (Escape to close)"
         />
         <div className="command-list">
           {filtered.map((cmd, index) => (

@@ -4,6 +4,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.database import init_db
 from app.api import files, ai, settings as settings_api
+from app.api import terminal_routes
+from app.terminal.manager import terminal_manager
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -25,11 +27,17 @@ app.add_middleware(
 app.include_router(files.router)
 app.include_router(ai.router)
 app.include_router(settings_api.router)
+app.include_router(terminal_routes.router)
 
 
 @app.on_event("startup")
 async def startup():
     init_db()
+
+
+@app.on_event("shutdown")
+async def shutdown():
+    terminal_manager.kill_all()
 
 
 @app.get("/")

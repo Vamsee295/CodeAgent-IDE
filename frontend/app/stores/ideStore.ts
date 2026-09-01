@@ -1,6 +1,7 @@
 import { create } from 'zustand';
+import { API_BASE_URL } from '../core/config';
 
-export type SidebarPanel = 'explorer' | 'search' | 'git' | 'extensions' | 'ai' | 'none';
+export type SidebarPanel = 'explorer' | 'search' | 'git' | 'debug' | 'extensions' | 'ai' | 'none';
 export type BottomPanel = 'terminal' | 'problems' | 'output' | 'debug';
 export type AIMode = 'ask' | 'edit' | 'plan' | 'agent';
 export type SettingsTab = 'general' | 'appearance' | 'editor' | 'ai-providers' | 'ai-models' | 'ai-behavior' | 'terminal' | 'git' | 'keyboard' | 'about';
@@ -45,6 +46,7 @@ interface IDEState {
   // Sidebar
   activeSidebarPanel: SidebarPanel;
   sidebarVisible: boolean;
+  sidebarWidth: number;
 
   // Editor
   openTabs: FileTab[];
@@ -57,6 +59,7 @@ interface IDEState {
 
   // AI Panel
   aiPanelVisible: boolean;
+  aiPanelWidth: number;
   aiMode: AIMode;
   aiMessages: ChatMessage[];
   selectedProvider: string | null;
@@ -73,6 +76,7 @@ interface IDEState {
   projectName: string | null;
   projectPath: string | null;
   fileTree: FileNode[];
+  selectedNodePath: string | null;
 
   // Providers
   providers: AIProvider[];
@@ -87,6 +91,7 @@ interface IDEState {
   // Actions
   setSidebarPanel: (panel: SidebarPanel) => void;
   toggleSidebar: () => void;
+  setSidebarWidth: (width: number) => void;
   openFile: (file: FileTab) => void;
   closeTab: (id: string) => void;
   setActiveTab: (id: string) => void;
@@ -94,6 +99,7 @@ interface IDEState {
   setActiveBottomPanel: (panel: BottomPanel) => void;
   setBottomPanelHeight: (height: number) => void;
   toggleAIPanel: () => void;
+  setAIPanelWidth: (width: number) => void;
   setAIMode: (mode: AIMode) => void;
   addAIMessage: (message: ChatMessage) => void;
   clearAIMessages: () => void;
@@ -102,18 +108,23 @@ interface IDEState {
   setActiveSettingsTab: (tab: SettingsTab) => void;
   setFileTree: (tree: FileNode[]) => void;
   toggleFolder: (path: string) => void;
+  setSelectedNodePath: (path: string | null) => void;
   addProvider: (provider: AIProvider) => void;
   removeProvider: (id: string) => void;
   updateProvider: (id: string, updates: Partial<AIProvider>) => void;
   setSelectedProvider: (id: string | null) => void;
   setSelectedModel: (model: string | null) => void;
   updateFileContent: (id: string, content: string) => void;
+  fetchFileTree: () => Promise<void>;
+  fetchFileContent: (file: FileTab) => Promise<void>;
+  saveFileContent: (id: string) => Promise<void>;
 }
 
 export const useIDEStore = create<IDEState>((set, get) => ({
   // Sidebar
   activeSidebarPanel: 'explorer',
   sidebarVisible: true,
+  sidebarWidth: 240,
 
   // Editor
   openTabs: [],
@@ -126,6 +137,7 @@ export const useIDEStore = create<IDEState>((set, get) => ({
 
   // AI Panel
   aiPanelVisible: true,
+  aiPanelWidth: 380,
   aiMode: 'ask',
   aiMessages: [],
   selectedProvider: null,
@@ -142,6 +154,7 @@ export const useIDEStore = create<IDEState>((set, get) => ({
   projectName: null,
   projectPath: null,
   fileTree: [],
+  selectedNodePath: null,
 
   // Providers
   providers: [],
@@ -161,6 +174,8 @@ export const useIDEStore = create<IDEState>((set, get) => ({
     })),
 
   toggleSidebar: () => set((state) => ({ sidebarVisible: !state.sidebarVisible })),
+
+  setSidebarWidth: (width) => set({ sidebarWidth: width }),
 
   openFile: (file) =>
     set((state) => {
@@ -196,6 +211,8 @@ export const useIDEStore = create<IDEState>((set, get) => ({
 
   toggleAIPanel: () => set((state) => ({ aiPanelVisible: !state.aiPanelVisible })),
 
+  setAIPanelWidth: (width) => set({ aiPanelWidth: width }),
+
   setAIMode: (mode) => set({ aiMode: mode }),
 
   addAIMessage: (message) =>
@@ -227,6 +244,8 @@ export const useIDEStore = create<IDEState>((set, get) => ({
       return { fileTree: toggle(state.fileTree) };
     }),
 
+  setSelectedNodePath: (path) => set({ selectedNodePath: path }),
+
   addProvider: (provider) =>
     set((state) => ({ providers: [...state.providers, provider] })),
 
@@ -252,4 +271,67 @@ export const useIDEStore = create<IDEState>((set, get) => ({
         t.id === id ? { ...t, content, isUnsaved: true } : t
       ),
     })),
+
+  fetchFileTree: async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/files/tree`);
+      if (res.ok) {
+        const tree = await res.json();
+        set({ fileTree: tree });
+      }
+    } catch (e) {
+      console.error('Failed to fetch file tree', e);
+    }
+  },
+
+  fetchFileContent: async (file) => {
+    set((state) => {
+      const exists = state.openTabs.find((t) => t.id === file.id);
+      if (exists) {
+        return { activeTabId: file.id };
+      }
+      return {
+        openTabs: [...state.openTabs, file],
+        activeTabId: file.id,
+        language: file.language,
+      };
+    });
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/files/content?path=${encodeURIComponent(file.path)}`);
+      if (res.ok) {
+        const data = await res.json();
+        set((state) => ({
+          openTabs: state.openTabs.map((t) =>
+            t.id === file.id ? { ...t, content: data.content, isUnsaved: false } : t
+          ),
+        }));
+      }
+    } catch (e) {
+      console.error('Failed to fetch file content', e);
+    }
+  },
+
+  saveFileContent: async (id) => {
+    const state = get();
+    const tab = state.openTabs.find((t) => t.id === id);
+    if (!tab) return;
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/files/content?path=${encodeURIComponent(tab.path)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: tab.content }),
+      });
+      if (res.ok) {
+        set((state) => ({
+          openTabs: state.openTabs.map((t) =>
+            t.id === id ? { ...t, isUnsaved: false } : t
+          ),
+        }));
+      }
+    } catch (e) {
+      console.error('Failed to save file', e);
+    }
+  },
 }));

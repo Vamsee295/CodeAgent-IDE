@@ -1,32 +1,76 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Terminal as TerminalIcon, Plus, X, Maximize2, Minimize2, Trash2 } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Plus, X, Maximize2, Minimize2, Trash2 } from 'lucide-react';
 import { useIDEStore, BottomPanel } from '../../stores/ideStore';
+import TerminalPanel from './TerminalPanel';
 
-const bottomTabs: { id: BottomPanel; label: string }[] = [
+const bottomTabs: { id: BottomPanel; label: string; badge?: number }[] = [
   { id: 'terminal', label: 'Terminal' },
-  { id: 'problems', label: 'Problems' },
-  { id: 'output', label: 'Output' },
-  { id: 'debug', label: 'Debug Console' },
+  { id: 'problems', label: 'Problems', badge: 0 },
+  { id: 'output',   label: 'Output' },
+  { id: 'debug',    label: 'Debug Console' },
 ];
 
 export default function BottomPanelComponent() {
-  const bottomPanelVisible = useIDEStore((s) => s.bottomPanelVisible);
-  const activeBottomPanel = useIDEStore((s) => s.activeBottomPanel);
-  const setActiveBottomPanel = useIDEStore((s) => s.setActiveBottomPanel);
-  const bottomPanelHeight = useIDEStore((s) => s.bottomPanelHeight);
-  const toggleBottomPanel = useIDEStore((s) => s.toggleBottomPanel);
+  const bottomPanelVisible    = useIDEStore((s) => s.bottomPanelVisible);
+  const activeBottomPanel     = useIDEStore((s) => s.activeBottomPanel);
+  const setActiveBottomPanel  = useIDEStore((s) => s.setActiveBottomPanel);
+  const bottomPanelHeight     = useIDEStore((s) => s.bottomPanelHeight);
+  const setBottomPanelHeight  = useIDEStore((s) => s.setBottomPanelHeight);
+  const toggleBottomPanel     = useIDEStore((s) => s.toggleBottomPanel);
   const [isMaximized, setIsMaximized] = useState(false);
+  const isResizingRef = useRef(false);
 
   if (!bottomPanelVisible) return null;
 
-  const height = isMaximized ? '60vh' : bottomPanelHeight;
+  const height = isMaximized ? '55vh' : bottomPanelHeight;
+
+  const startResize = (e: React.MouseEvent) => {
+    e.preventDefault();
+    isResizingRef.current = true;
+    document.body.style.cursor = 'ns-resize';
+    document.body.style.userSelect = 'none';
+
+    const startY = e.clientY;
+    const startH = typeof height === 'number' ? height : 200;
+
+    const onMove = (me: MouseEvent) => {
+      const delta = startY - me.clientY;
+      const newH = Math.max(100, Math.min(startH + delta, window.innerHeight * 0.7));
+      setBottomPanelHeight(newH);
+    };
+
+    const onUp = () => {
+      isResizingRef.current = false;
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
 
   return (
-    <div className="ide-bottom-panel" style={{ height, minHeight: 120 }}>
+    <div className="ide-bottom-panel" style={{ height }}>
+      {/* Resize handle at top */}
+      <div
+        onMouseDown={startResize}
+        style={{
+          height: 3,
+          cursor: 'ns-resize',
+          flexShrink: 0,
+          transition: 'background var(--transition-fast)',
+        }}
+        onMouseEnter={(e) => e.currentTarget.style.background = 'var(--accent)'}
+        onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+      />
+
       <div className="bottom-panel-tabs">
-        <div style={{ display: 'flex', gap: 2, flex: 1 }}>
+        {/* Tab list */}
+        <div style={{ display: 'flex', flex: 1, alignItems: 'center', gap: 0 }}>
           {bottomTabs.map((tab) => (
             <button
               key={tab.id}
@@ -34,20 +78,29 @@ export default function BottomPanelComponent() {
               onClick={() => setActiveBottomPanel(tab.id)}
             >
               {tab.label}
-              {tab.id === 'problems' && (
-                <span className="badge" style={{ marginLeft: 6 }}>0</span>
+              {tab.badge !== undefined && (
+                <span style={{
+                  marginLeft: 5,
+                  fontSize: 10,
+                  color: 'var(--text-disabled)',
+                  fontFamily: 'var(--font-mono)',
+                }}>
+                  {tab.badge}
+                </span>
               )}
             </button>
           ))}
         </div>
-        <div style={{ display: 'flex', gap: 2 }}>
+
+        {/* Terminal actions */}
+        <div style={{ display: 'flex', gap: 2, alignItems: 'center' }}>
           {activeBottomPanel === 'terminal' && (
             <>
-              <button className="icon-btn" title="New Terminal" aria-label="New Terminal">
-                <Plus size={14} />
+              <button className="icon-btn" title="New Terminal" style={{ width: 24, height: 24 }}>
+                <Plus size={13} />
               </button>
-              <button className="icon-btn" title="Clear" aria-label="Clear Terminal">
-                <Trash2 size={14} />
+              <button className="icon-btn" title="Clear" style={{ width: 24, height: 24 }}>
+                <Trash2 size={13} />
               </button>
             </>
           )}
@@ -55,42 +108,39 @@ export default function BottomPanelComponent() {
             className="icon-btn"
             onClick={() => setIsMaximized(!isMaximized)}
             title={isMaximized ? 'Restore' : 'Maximize'}
-            aria-label={isMaximized ? 'Restore panel' : 'Maximize panel'}
+            style={{ width: 24, height: 24 }}
           >
-            {isMaximized ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            {isMaximized ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
           </button>
-          <button className="icon-btn" onClick={toggleBottomPanel} title="Close Panel" aria-label="Close Panel">
-            <X size={14} />
+          <button
+            className="icon-btn"
+            onClick={toggleBottomPanel}
+            title="Close Panel"
+            style={{ width: 24, height: 24 }}
+          >
+            <X size={13} />
           </button>
         </div>
       </div>
+
+      {/* Panel content */}
       <div className="bottom-panel-content">
         {activeBottomPanel === 'terminal' && (
-          <div>
-            <div style={{ color: 'var(--text-muted)', marginBottom: 4 }}>
-              CodeAgent IDE Terminal
-            </div>
-            <div>
-              <span style={{ color: 'var(--success)' }}>❯</span>{' '}
-              <span style={{ color: 'var(--text-disabled)' }}>
-                Type a command or connect a project to begin...
-              </span>
-            </div>
-          </div>
+          <TerminalPanel />
         )}
         {activeBottomPanel === 'problems' && (
-          <div className="empty-state" style={{ padding: 24 }}>
+          <div className="empty-state" style={{ padding: '16px 0' }}>
             <p>No problems detected</p>
           </div>
         )}
         {activeBottomPanel === 'output' && (
-          <div className="empty-state" style={{ padding: 24 }}>
+          <div className="empty-state" style={{ padding: '16px 0' }}>
             <p>No output</p>
           </div>
         )}
         {activeBottomPanel === 'debug' && (
-          <div className="empty-state" style={{ padding: 24 }}>
-            <p>Debug console</p>
+          <div className="empty-state" style={{ padding: '16px 0' }}>
+            <p>Debug session not started</p>
           </div>
         )}
       </div>

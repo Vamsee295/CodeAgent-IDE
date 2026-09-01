@@ -19,8 +19,6 @@ import {
   CheckCircle2,
   XCircle,
   Zap,
-  Globe,
-  Server,
   Eye,
   EyeOff,
 } from 'lucide-react';
@@ -114,7 +112,7 @@ function ProviderForm({
   if (!selectedType) {
     return (
       <div style={{ marginTop: 16 }}>
-        <h3 style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 12 }}>
+        <h3 style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 12 }}>
           Choose a Provider
         </h3>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
@@ -308,16 +306,24 @@ export default function SettingsModal() {
               <p>Configure general IDE behavior</p>
 
               <div className="settings-field">
-                <label>Auto Save</label>
-                <select className="settings-select">
-                  <option>After Delay</option>
-                  <option>On Focus Change</option>
-                  <option>Off</option>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <label>Auto Save</label>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Automatically save files while you work.</span>
+                </div>
+                <select className="settings-select" defaultValue="delay">
+                  <option value="delay">After Delay</option>
+                  <option value="focus">On Focus Change</option>
+                  <option value="off">Off</option>
                 </select>
               </div>
 
+              <div className="divider" />
+
               <div className="settings-field">
-                <label>Auto Save Delay (ms)</label>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <label>Auto Save Delay (ms)</label>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Save files after changes remain inactive for:</span>
+                </div>
                 <input className="settings-input" type="number" defaultValue={1000} />
               </div>
             </div>
@@ -329,20 +335,31 @@ export default function SettingsModal() {
               <p>Customize the look and feel</p>
 
               <div className="settings-field">
-                <label>Theme</label>
-                <select className="settings-select">
-                  <option>CodeAgent Dark</option>
-                  <option>CodeAgent Light (coming soon)</option>
-                </select>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <label>Theme</label>
+                </div>
+                <div className="segmented-control">
+                  <button className="segment-btn active">CodeAgent Dark</button>
+                  <button className="segment-btn">CodeAgent Light</button>
+                  <button className="segment-btn">System</button>
+                </div>
               </div>
 
-              <div className="settings-field">
-                <label>Font Size</label>
-                <input className="settings-input" type="number" defaultValue={13} />
-              </div>
+              <div className="divider" />
 
               <div className="settings-field">
-                <label>UI Font</label>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <label>Font Size</label>
+                </div>
+                <input className="settings-input" type="number" defaultValue={13} style={{ width: 100 }} />
+              </div>
+
+              <div className="divider" />
+
+              <div className="settings-field">
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <label>UI Font</label>
+                </div>
                 <input className="settings-input" defaultValue="Inter" />
               </div>
             </div>
@@ -354,35 +371,42 @@ export default function SettingsModal() {
               <p>Configure the code editor</p>
 
               <div className="settings-field">
-                <label>Font Family</label>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <label>Font Family</label>
+                </div>
                 <input className="settings-input" defaultValue="JetBrains Mono" />
               </div>
 
-              <div className="settings-field">
-                <label>Font Size</label>
-                <input className="settings-input" type="number" defaultValue={14} />
-              </div>
+              <div className="divider" />
 
               <div className="settings-field">
-                <label>Tab Size</label>
-                <input className="settings-input" type="number" defaultValue={2} />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <label>Font Size</label>
+                </div>
+                <input className="settings-input" type="number" defaultValue={14} style={{ width: 100 }} />
               </div>
 
-              <div className="settings-field">
-                <label>Word Wrap</label>
-                <select className="settings-select">
-                  <option>Off</option>
-                  <option>On</option>
-                  <option>Bounded</option>
-                </select>
-              </div>
+              <div className="divider" />
 
               <div className="settings-field">
-                <label>Minimap</label>
-                <select className="settings-select">
-                  <option>Enabled</option>
-                  <option>Disabled</option>
-                </select>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <label>Word Wrap</label>
+                </div>
+                <div className="segmented-control">
+                  <button className="segment-btn">Off</button>
+                  <button className="segment-btn active">On</button>
+                  <button className="segment-btn">Bounded</button>
+                </div>
+              </div>
+
+              <div className="divider" />
+
+              <div className="settings-field" style={{ alignItems: 'center' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <label>Minimap</label>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Show code minimap on the right side.</span>
+                </div>
+                <div className="toggle-switch active" />
               </div>
             </div>
           )}
@@ -484,7 +508,10 @@ export default function SettingsModal() {
               <p>Configure model routing and defaults</p>
 
               <div className="settings-field">
-                <label>Default Model</label>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <label>Default Model</label>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>The model used for general AI chat and inline edits.</span>
+                </div>
                 <select className="settings-select">
                   <option>Select a model...</option>
                   {providers.map((p) => (
@@ -493,33 +520,18 @@ export default function SettingsModal() {
                 </select>
               </div>
 
+              <div className="divider" />
+
               <div className="settings-field">
-                <label>Code Generation Model</label>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <label>Fast Chat Model</label>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>A faster, smaller model used for quick questions.</span>
+                </div>
                 <select className="settings-select">
                   <option>Same as default</option>
                   {providers.map((p) => (
                     <option key={p.id} value={p.id}>{p.name} — {p.model}</option>
                   ))}
-                </select>
-              </div>
-
-              <div className="settings-field">
-                <label>Fast Chat Model</label>
-                <select className="settings-select">
-                  <option>Same as default</option>
-                  {providers.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name} — {p.model}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="settings-field">
-                <label>AI Mode</label>
-                <select className="settings-select">
-                  <option>Manual</option>
-                  <option>Auto</option>
-                  <option>Local Only</option>
-                  <option>Cloud Only</option>
                 </select>
               </div>
             </div>
@@ -531,7 +543,10 @@ export default function SettingsModal() {
               <p>Control how AI interacts with your code</p>
 
               <div className="settings-field">
-                <label>Context Strategy</label>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <label>Context Strategy</label>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>How much codebase context AI automatically gathers.</span>
+                </div>
                 <select className="settings-select">
                   <option>Auto (recommended)</option>
                   <option>Current file only</option>
@@ -540,18 +555,24 @@ export default function SettingsModal() {
                 </select>
               </div>
 
-              <div className="settings-field">
-                <label>Max Context Size</label>
-                <input className="settings-input" type="number" defaultValue={8192} />
-              </div>
+              <div className="divider" />
 
               <div className="settings-field">
-                <label>Auto-approve safe changes</label>
-                <select className="settings-select">
-                  <option>Off (always review)</option>
-                  <option>Formatting only</option>
-                  <option>Non-destructive changes</option>
-                </select>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <label>Max Context Size</label>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Maximum tokens sent to the model per request.</span>
+                </div>
+                <input className="settings-input" type="number" defaultValue={8192} style={{ width: 100 }} />
+              </div>
+
+              <div className="divider" />
+
+              <div className="settings-field" style={{ alignItems: 'center' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <label>Auto-apply safe changes</label>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Automatically accept AI changes that do not break tests.</span>
+                </div>
+                <div className="toggle-switch" />
               </div>
             </div>
           )}
@@ -562,18 +583,15 @@ export default function SettingsModal() {
               <p>Configure the integrated terminal</p>
 
               <div className="settings-field">
-                <label>Default Shell</label>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <label>Default Shell</label>
+                </div>
                 <select className="settings-select">
                   <option>PowerShell</option>
                   <option>CMD</option>
                   <option>Git Bash</option>
                   <option>WSL</option>
                 </select>
-              </div>
-
-              <div className="settings-field">
-                <label>Font Size</label>
-                <input className="settings-input" type="number" defaultValue={13} />
               </div>
             </div>
           )}
@@ -583,12 +601,12 @@ export default function SettingsModal() {
               <h2>Git</h2>
               <p>Configure Git integration</p>
 
-              <div className="settings-field">
-                <label>Auto Fetch</label>
-                <select className="settings-select">
-                  <option>Enabled</option>
-                  <option>Disabled</option>
-                </select>
+              <div className="settings-field" style={{ alignItems: 'center' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <label>Auto Fetch</label>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Periodically fetch from the remote repository.</span>
+                </div>
+                <div className="toggle-switch active" />
               </div>
             </div>
           )}
@@ -598,16 +616,16 @@ export default function SettingsModal() {
               <h2>Keyboard Shortcuts</h2>
               <p>Customize keyboard bindings</p>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 16 }}>
                 {[
-                  { label: 'Command Palette', shortcut: 'Ctrl+Shift+P' },
-                  { label: 'Quick Open', shortcut: 'Ctrl+P' },
-                  { label: 'Toggle Terminal', shortcut: 'Ctrl+`' },
-                  { label: 'Toggle Sidebar', shortcut: 'Ctrl+B' },
-                  { label: 'Toggle AI Panel', shortcut: 'Ctrl+Shift+L' },
-                  { label: 'Inline AI', shortcut: 'Ctrl+I' },
-                  { label: 'Save', shortcut: 'Ctrl+S' },
-                  { label: 'Settings', shortcut: 'Ctrl+,' },
+                  { label: 'Command Palette', keys: ['Ctrl', 'Shift', 'P'] },
+                  { label: 'Quick Open', keys: ['Ctrl', 'P'] },
+                  { label: 'Toggle Terminal', keys: ['Ctrl', '`'] },
+                  { label: 'Toggle Sidebar', keys: ['Ctrl', 'B'] },
+                  { label: 'Toggle AI Panel', keys: ['Ctrl', 'Shift', 'L'] },
+                  { label: 'Inline AI', keys: ['Ctrl', 'I'] },
+                  { label: 'Save', keys: ['Ctrl', 'S'] },
+                  { label: 'Settings', keys: ['Ctrl', ','] },
                 ].map((s) => (
                   <div
                     key={s.label}
@@ -615,25 +633,18 @@ export default function SettingsModal() {
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
-                      padding: '8px 12px',
+                      padding: '12px 16px',
                       background: 'var(--bg-surface)',
-                      borderRadius: 6,
+                      borderRadius: 8,
+                      border: '1px solid var(--border-subtle)',
                     }}
                   >
-                    <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{s.label}</span>
-                    <kbd
-                      style={{
-                        padding: '3px 8px',
-                        background: 'var(--bg-elevated)',
-                        border: '1px solid var(--border-default)',
-                        borderRadius: 4,
-                        fontFamily: 'var(--font-mono)',
-                        fontSize: 11,
-                        color: 'var(--text-muted)',
-                      }}
-                    >
-                      {s.shortcut}
-                    </kbd>
+                    <span style={{ fontSize: 13, color: 'var(--text-primary)', fontWeight: 500 }}>{s.label}</span>
+                    <div style={{ display: 'flex', gap: 4 }}>
+                      {s.keys.map((k, i) => (
+                        <kbd key={i} className="kbd-badge">{k}</kbd>
+                      ))}
+                    </div>
                   </div>
                 ))}
               </div>

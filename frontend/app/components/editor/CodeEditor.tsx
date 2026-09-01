@@ -3,6 +3,7 @@
 import React from 'react';
 import dynamic from 'next/dynamic';
 import { useIDEStore } from '../../stores/ideStore';
+import { setEditorInstance } from '../../core/monacoInstance';
 
 const MonacoEditor = dynamic(() => import('@monaco-editor/react'), { ssr: false });
 
@@ -88,6 +89,14 @@ export default function CodeEditor() {
         }}
         onMount={(editor, monaco) => {
           monaco.editor.setTheme('codeagent-dark');
+          setEditorInstance(editor);
+          
+          editor.onDidChangeCursorPosition((e) => {
+            useIDEStore.setState({
+              cursorLine: e.position.lineNumber,
+              cursorColumn: e.position.column
+            });
+          });
         }}
       />
     </div>

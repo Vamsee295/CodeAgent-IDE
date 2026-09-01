@@ -50,13 +50,22 @@ function FileTreeItem({
   depth: number;
 }) {
   const toggleFolder = useIDEStore((s) => s.toggleFolder);
-  const openFile = useIDEStore((s) => s.openFile);
+  const fetchFileContent = useIDEStore((s) => s.fetchFileContent);
   const activeTabId = useIDEStore((s) => s.activeTabId);
+  const selectedNodePath = useIDEStore((s) => s.selectedNodePath);
+  const setSelectedNodePath = useIDEStore((s) => s.setSelectedNodePath);
 
-  const handleClick = () => {
+  const handleClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSelectedNodePath(node.path);
     if (node.isDir) {
       toggleFolder(node.path);
-    } else {
+    }
+  };
+
+  const handleDoubleClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!node.isDir) {
       const tab: FileTab = {
         id: node.path,
         name: node.name,
@@ -65,11 +74,24 @@ function FileTreeItem({
         content: '',
         isUnsaved: false,
       };
-      openFile(tab);
+      fetchFileContent(tab);
     }
   };
 
-  const isActive = !node.isDir && activeTabId === node.path;
+  // If a file is open in editor, maybe highlight it? Or just rely on selectedNodePath.
+  const isActive = selectedNodePath === node.path || (!node.isDir && activeTabId === node.path);
+
+  const handleContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setSelectedNodePath(node.path);
+    // Ideally open a context menu at e.clientX, e.clientY here
+    // But since we want to keep it simple, we could trigger a custom event
+    const event = new CustomEvent('ide-context-menu', {
+      detail: { x: e.clientX, y: e.clientY, path: node.path, isDir: node.isDir }
+    });
+    window.dispatchEvent(event);
+  };
 
   return (
     <>
@@ -77,6 +99,8 @@ function FileTreeItem({
         className={`file-tree-item ${isActive ? 'active' : ''}`}
         style={{ paddingLeft: 12 + depth * 16 }}
         onClick={handleClick}
+        onDoubleClick={handleDoubleClick}
+        onContextMenu={handleContextMenu}
       >
         {node.isDir ? (
           <>
@@ -108,8 +132,12 @@ export default function Sidebar() {
   const activeSidebarPanel = useIDEStore((s) => s.activeSidebarPanel);
   const sidebarVisible = useIDEStore((s) => s.sidebarVisible);
   const fileTree = useIDEStore((s) => s.fileTree);
-  const setFileTree = useIDEStore((s) => s.setFileTree);
+  const fetchFileTree = useIDEStore((s) => s.fetchFileTree);
   const projectName = useIDEStore((s) => s.projectName);
+  const sidebarWidth = useIDEStore((s) => s.sidebarWidth);
+  const selectedNodePath = useIDEStore((s) => s.selectedNodePath);
+
+  const [contextMenu, setContextMenu] = React.useState<{ x: number, y: number, path: string, isDir: boolean } | null>(null);
 
   if (!sidebarVisible) return null;
 
@@ -121,60 +149,31 @@ export default function Sidebar() {
     ai: 'AI Assistant',
   };
 
-  // Demo file tree if no project loaded
+  // Fetch real file tree from backend API
   React.useEffect(() => {
     if (fileTree.length === 0) {
-      setFileTree([
-        {
-          name: 'src',
-          path: '/src',
-          isDir: true,
-          isExpanded: true,
-          children: [
-            {
-              name: 'components',
-              path: '/src/components',
-              isDir: true,
-              isExpanded: false,
-              children: [
-                { name: 'Button.tsx', path: '/src/components/Button.tsx', isDir: false },
-                { name: 'Header.tsx', path: '/src/components/Header.tsx', isDir: false },
-                { name: 'Sidebar.tsx', path: '/src/components/Sidebar.tsx', isDir: false },
-              ],
-            },
-            {
-              name: 'pages',
-              path: '/src/pages',
-              isDir: true,
-              isExpanded: false,
-              children: [
-                { name: 'index.tsx', path: '/src/pages/index.tsx', isDir: false },
-                { name: 'dashboard.tsx', path: '/src/pages/dashboard.tsx', isDir: false },
-              ],
-            },
-            { name: 'App.tsx', path: '/src/App.tsx', isDir: false },
-            { name: 'main.ts', path: '/src/main.ts', isDir: false },
-          ],
-        },
-        {
-          name: 'public',
-          path: '/public',
-          isDir: true,
-          isExpanded: false,
-          children: [
-            { name: 'favicon.ico', path: '/public/favicon.ico', isDir: false },
-          ],
-        },
-        { name: 'package.json', path: '/package.json', isDir: false },
-        { name: 'tsconfig.json', path: '/tsconfig.json', isDir: false },
-        { name: 'README.md', path: '/README.md', isDir: false },
-        { name: '.gitignore', path: '/.gitignore', isDir: false },
-      ]);
+      fetchFileTree();
     }
-  }, [fileTree.length, setFileTree]);
+  }, [fileTree.length, fetchFileTree]);
+
+  React.useEffect(() => {
+    const handleContextMenuEvent = (e: Event) => {
+      const customEvent = e as CustomEvent;
+      setContextMenu(customEvent.detail);
+    };
+    const handleClickOutside = () => setContextMenu(null);
+    window.addEventListener('ide-context-menu', handleContextMenuEvent);
+    window.addEventListener('click', handleClickOutside);
+    window.addEventListener('contextmenu', handleClickOutside);
+    return () => {
+      window.removeEventListener('ide-context-menu', handleContextMenuEvent);
+      window.removeEventListener('click', handleClickOutside);
+      window.removeEventListener('contextmenu', handleClickOutside);
+    };
+  }, []);
 
   return (
-    <div className="ide-sidebar">
+    <div className="ide-sidebar" style={{ width: sidebarWidth, minWidth: sidebarWidth }}>
       <div className="sidebar-header">
         <span className="sidebar-title">
           {projectName || panelTitle[activeSidebarPanel] || 'Explorer'}
@@ -187,7 +186,7 @@ export default function Sidebar() {
             <button className="icon-btn" title="New Folder" aria-label="New Folder">
               <FolderPlus size={15} />
             </button>
-            <button className="icon-btn" title="Refresh" aria-label="Refresh">
+            <button className="icon-btn" onClick={fetchFileTree} title="Refresh" aria-label="Refresh">
               <RefreshCw size={14} />
             </button>
           </div>
@@ -226,6 +225,36 @@ export default function Sidebar() {
           </div>
         )}
       </div>
+
+      {/* Context Menu */}
+      {contextMenu && (
+        <div
+          style={{
+            position: 'fixed',
+            top: contextMenu.y,
+            left: contextMenu.x,
+            background: 'var(--bg-elevated)',
+            border: '1px solid var(--border-default)',
+            borderRadius: 'var(--radius-md)',
+            boxShadow: 'var(--shadow-md)',
+            padding: 4,
+            zIndex: 9999,
+            minWidth: 160,
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="command-item" onClick={() => setContextMenu(null)}>New File</div>
+          <div className="command-item" onClick={() => setContextMenu(null)}>New Folder</div>
+          <div className="divider" style={{ margin: '4px 0' }} />
+          <div className="command-item" onClick={() => setContextMenu(null)}>Rename</div>
+          <div className="command-item" onClick={() => setContextMenu(null)} style={{ color: 'var(--error)' }}>Delete</div>
+          <div className="divider" style={{ margin: '4px 0' }} />
+          <div className="command-item" onClick={() => {
+            navigator.clipboard.writeText(contextMenu.path);
+            setContextMenu(null);
+          }}>Copy Path</div>
+        </div>
+      )}
     </div>
   );
 }

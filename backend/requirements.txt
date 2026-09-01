@@ -9,3 +9,4 @@ websockets==15.0.1
 python-multipart==0.0.20
 aiofiles==24.1.0
 keyring==25.6.0
+pywinpty>=2.0.0
