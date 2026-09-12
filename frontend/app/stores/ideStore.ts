@@ -42,6 +42,12 @@ export interface ChatMessage {
   model?: string;
 }
 
+export interface RecentProject {
+  name: string;
+  path: string;
+  lastOpened: number;
+}
+
 interface IDEState {
   // Sidebar
   activeSidebarPanel: SidebarPanel;
@@ -72,11 +78,20 @@ interface IDEState {
   settingsOpen: boolean;
   activeSettingsTab: SettingsTab;
 
-  // Project
-  projectName: string | null;
-  projectPath: string | null;
+  // Workspace
+  workspaceRoot: string | null;
+  workspaceName: string | null;
+  workspaceLoading: boolean;
+  workspaceError: string | null;
+  detectedProjectTypes: string[];
+  gitDetected: boolean;
   fileTree: FileNode[];
   selectedNodePath: string | null;
+  recentProjects: RecentProject[];
+
+  // AI Context (kept for compat)
+  projectName: string | null;
+  projectPath: string | null;
 
   // Providers
   providers: AIProvider[];
@@ -88,36 +103,54 @@ interface IDEState {
   encoding: string;
   language: string;
 
-  // Actions
+  // ── Actions ──────────────────────────────────────────────────────────────
+
+  // Layout
   setSidebarPanel: (panel: SidebarPanel) => void;
   toggleSidebar: () => void;
   setSidebarWidth: (width: number) => void;
-  openFile: (file: FileTab) => void;
-  closeTab: (id: string) => void;
-  setActiveTab: (id: string) => void;
   toggleBottomPanel: () => void;
   setActiveBottomPanel: (panel: BottomPanel) => void;
   setBottomPanelHeight: (height: number) => void;
   toggleAIPanel: () => void;
   setAIPanelWidth: (width: number) => void;
-  setAIMode: (mode: AIMode) => void;
-  addAIMessage: (message: ChatMessage) => void;
-  clearAIMessages: () => void;
   toggleCommandPalette: () => void;
   toggleSettings: () => void;
   setActiveSettingsTab: (tab: SettingsTab) => void;
-  setFileTree: (tree: FileNode[]) => void;
-  toggleFolder: (path: string) => void;
-  setSelectedNodePath: (path: string | null) => void;
+
+  // Editor
+  openFile: (file: FileTab) => void;
+  closeTab: (id: string) => void;
+  setActiveTab: (id: string) => void;
+  updateFileContent: (id: string, content: string) => void;
+
+  // AI
+  setAIMode: (mode: AIMode) => void;
+  addAIMessage: (message: ChatMessage) => void;
+  clearAIMessages: () => void;
   addProvider: (provider: AIProvider) => void;
   removeProvider: (id: string) => void;
   updateProvider: (id: string, updates: Partial<AIProvider>) => void;
   setSelectedProvider: (id: string | null) => void;
   setSelectedModel: (model: string | null) => void;
-  updateFileContent: (id: string, content: string) => void;
+
+  // Workspace
+  openWorkspace: (path: string) => Promise<void>;
+  closeWorkspace: () => Promise<void>;
+  loadWorkspaceFromBackend: () => Promise<void>;
+  fetchRecentProjects: () => Promise<void>;
+  removeRecentProject: (path: string) => Promise<void>;
+  
+  // File ops
+  setFileTree: (tree: FileNode[]) => void;
+  toggleFolder: (path: string) => void;
+  setSelectedNodePath: (path: string | null) => void;
   fetchFileTree: () => Promise<void>;
   fetchFileContent: (file: FileTab) => Promise<void>;
   saveFileContent: (id: string) => Promise<void>;
+  createNode: (path: string, isDir: boolean) => Promise<void>;
+  deleteNode: (path: string) => Promise<void>;
+  renameNode: (path: string, newPath: string) => Promise<void>;
 }
 
 export const useIDEStore = create<IDEState>((set, get) => ({
@@ -150,11 +183,20 @@ export const useIDEStore = create<IDEState>((set, get) => ({
   settingsOpen: false,
   activeSettingsTab: 'general',
 
-  // Project
-  projectName: null,
-  projectPath: null,
+  // Workspace
+  workspaceRoot: null,
+  workspaceName: null,
+  workspaceLoading: false,
+  workspaceError: null,
+  detectedProjectTypes: [],
+  gitDetected: false,
   fileTree: [],
   selectedNodePath: null,
+  recentProjects: [],
+
+  // AI context aliases (kept for compat)
+  projectName: null,
+  projectPath: null,
 
   // Providers
   providers: [],
@@ -166,7 +208,8 @@ export const useIDEStore = create<IDEState>((set, get) => ({
   encoding: 'UTF-8',
   language: 'TypeScript',
 
-  // Actions
+  // ── Layout ────────────────────────────────────────────────────────────────
+
   setSidebarPanel: (panel) =>
     set((state) => ({
       activeSidebarPanel: panel,
@@ -174,20 +217,23 @@ export const useIDEStore = create<IDEState>((set, get) => ({
     })),
 
   toggleSidebar: () => set((state) => ({ sidebarVisible: !state.sidebarVisible })),
-
   setSidebarWidth: (width) => set({ sidebarWidth: width }),
+  toggleBottomPanel: () => set((state) => ({ bottomPanelVisible: !state.bottomPanelVisible })),
+  setActiveBottomPanel: (panel) => set({ activeBottomPanel: panel, bottomPanelVisible: true }),
+  setBottomPanelHeight: (height) => set({ bottomPanelHeight: height }),
+  toggleAIPanel: () => set((state) => ({ aiPanelVisible: !state.aiPanelVisible })),
+  setAIPanelWidth: (width) => set({ aiPanelWidth: width }),
+  toggleCommandPalette: () => set((state) => ({ commandPaletteOpen: !state.commandPaletteOpen })),
+  toggleSettings: () => set((state) => ({ settingsOpen: !state.settingsOpen })),
+  setActiveSettingsTab: (tab) => set({ activeSettingsTab: tab }),
+
+  // ── Editor ────────────────────────────────────────────────────────────────
 
   openFile: (file) =>
     set((state) => {
       const exists = state.openTabs.find((t) => t.id === file.id);
-      if (exists) {
-        return { activeTabId: file.id };
-      }
-      return {
-        openTabs: [...state.openTabs, file],
-        activeTabId: file.id,
-        language: file.language,
-      };
+      if (exists) return { activeTabId: file.id };
+      return { openTabs: [...state.openTabs, file], activeTabId: file.id, language: file.language };
     }),
 
   closeTab: (id) =>
@@ -203,68 +249,6 @@ export const useIDEStore = create<IDEState>((set, get) => ({
 
   setActiveTab: (id) => set({ activeTabId: id }),
 
-  toggleBottomPanel: () => set((state) => ({ bottomPanelVisible: !state.bottomPanelVisible })),
-
-  setActiveBottomPanel: (panel) => set({ activeBottomPanel: panel, bottomPanelVisible: true }),
-
-  setBottomPanelHeight: (height) => set({ bottomPanelHeight: height }),
-
-  toggleAIPanel: () => set((state) => ({ aiPanelVisible: !state.aiPanelVisible })),
-
-  setAIPanelWidth: (width) => set({ aiPanelWidth: width }),
-
-  setAIMode: (mode) => set({ aiMode: mode }),
-
-  addAIMessage: (message) =>
-    set((state) => ({ aiMessages: [...state.aiMessages, message] })),
-
-  clearAIMessages: () => set({ aiMessages: [] }),
-
-  toggleCommandPalette: () =>
-    set((state) => ({ commandPaletteOpen: !state.commandPaletteOpen })),
-
-  toggleSettings: () => set((state) => ({ settingsOpen: !state.settingsOpen })),
-
-  setActiveSettingsTab: (tab) => set({ activeSettingsTab: tab }),
-
-  setFileTree: (tree) => set({ fileTree: tree }),
-
-  toggleFolder: (path) =>
-    set((state) => {
-      const toggle = (nodes: FileNode[]): FileNode[] =>
-        nodes.map((n) => {
-          if (n.path === path && n.isDir) {
-            return { ...n, isExpanded: !n.isExpanded };
-          }
-          if (n.children) {
-            return { ...n, children: toggle(n.children) };
-          }
-          return n;
-        });
-      return { fileTree: toggle(state.fileTree) };
-    }),
-
-  setSelectedNodePath: (path) => set({ selectedNodePath: path }),
-
-  addProvider: (provider) =>
-    set((state) => ({ providers: [...state.providers, provider] })),
-
-  removeProvider: (id) =>
-    set((state) => ({
-      providers: state.providers.filter((p) => p.id !== id),
-    })),
-
-  updateProvider: (id, updates) =>
-    set((state) => ({
-      providers: state.providers.map((p) =>
-        p.id === id ? { ...p, ...updates } : p
-      ),
-    })),
-
-  setSelectedProvider: (id) => set({ selectedProvider: id }),
-
-  setSelectedModel: (model) => set({ selectedModel: model }),
-
   updateFileContent: (id, content) =>
     set((state) => ({
       openTabs: state.openTabs.map((t) =>
@@ -272,12 +256,150 @@ export const useIDEStore = create<IDEState>((set, get) => ({
       ),
     })),
 
-  fetchFileTree: async () => {
+  // ── AI ────────────────────────────────────────────────────────────────────
+
+  setAIMode: (mode) => set({ aiMode: mode }),
+  addAIMessage: (message) => set((state) => ({ aiMessages: [...state.aiMessages, message] })),
+  clearAIMessages: () => set({ aiMessages: [] }),
+  addProvider: (provider) => set((state) => ({ providers: [...state.providers, provider] })),
+  removeProvider: (id) => set((state) => ({ providers: state.providers.filter((p) => p.id !== id) })),
+  updateProvider: (id, updates) =>
+    set((state) => ({
+      providers: state.providers.map((p) => (p.id === id ? { ...p, ...updates } : p)),
+    })),
+  setSelectedProvider: (id) => set({ selectedProvider: id }),
+  setSelectedModel: (model) => set({ selectedModel: model }),
+
+  // ── Workspace ─────────────────────────────────────────────────────────────
+
+  openWorkspace: async (path: string) => {
+    set({ workspaceLoading: true, workspaceError: null });
     try {
-      const res = await fetch(`${API_BASE_URL}/api/files/tree`);
+      const res = await fetch(`${API_BASE_URL}/api/workspace/open`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        set({ workspaceLoading: false, workspaceError: err.detail || 'Failed to open workspace' });
+        return;
+      }
+      const data = await res.json();
+      set({
+        workspaceRoot: data.root,
+        workspaceName: data.name,
+        detectedProjectTypes: data.detected_types || [],
+        gitDetected: data.git_detected || false,
+        projectName: data.name,
+        projectPath: data.root,
+        // Clear old editor state when switching workspaces
+        openTabs: [],
+        activeTabId: null,
+        fileTree: [],
+        workspaceLoading: false,
+        workspaceError: null,
+      });
+      // Fetch the file tree for the new workspace
+      await get().fetchFileTree();
+      // Persist to localStorage for quick restore
+      try {
+        localStorage.setItem('codeagent.lastWorkspace', path);
+      } catch {}
+    } catch (e) {
+      set({ workspaceLoading: false, workspaceError: 'Cannot connect to backend' });
+    }
+  },
+
+  closeWorkspace: async () => {
+    try {
+      await fetch(`${API_BASE_URL}/api/workspace/close`, { method: 'POST' });
+    } catch {}
+    set({
+      workspaceRoot: null,
+      workspaceName: null,
+      detectedProjectTypes: [],
+      gitDetected: false,
+      projectName: null,
+      projectPath: null,
+      openTabs: [],
+      activeTabId: null,
+      fileTree: [],
+    });
+    try { localStorage.removeItem('codeagent.lastWorkspace'); } catch {}
+  },
+
+  loadWorkspaceFromBackend: async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/workspace`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.is_open) {
+        set({
+          workspaceRoot: data.root,
+          workspaceName: data.name,
+          detectedProjectTypes: data.detected_types || [],
+          gitDetected: data.git_detected || false,
+          projectName: data.name,
+          projectPath: data.root,
+        });
+        await get().fetchFileTree();
+      }
+    } catch {}
+  },
+
+  fetchRecentProjects: async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/workspace/recent`);
       if (res.ok) {
-        const tree = await res.json();
-        set({ fileTree: tree });
+        const data = await res.json();
+        set({ recentProjects: data.recent || [] });
+      }
+    } catch {}
+  },
+
+  removeRecentProject: async (path: string) => {
+    try {
+      await fetch(`${API_BASE_URL}/api/workspace/recent`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path }),
+      });
+      await get().fetchRecentProjects();
+    } catch {}
+  },
+
+  // ── File ops ──────────────────────────────────────────────────────────────
+
+  setFileTree: (tree) => set({ fileTree: tree }),
+
+  toggleFolder: (path) =>
+    set((state) => {
+      const toggle = (nodes: FileNode[]): FileNode[] =>
+        nodes.map((n) => {
+          if (n.path === path && n.isDir) return { ...n, isExpanded: !n.isExpanded };
+          if (n.children) return { ...n, children: toggle(n.children) };
+          return n;
+        });
+      return { fileTree: toggle(state.fileTree) };
+    }),
+
+  setSelectedNodePath: (path) => set({ selectedNodePath: path }),
+
+  fetchFileTree: async () => {
+    // Use the workspace tree endpoint if workspace is open, otherwise fall back
+    const state = get();
+    const url = state.workspaceRoot
+      ? `${API_BASE_URL}/api/workspace/tree`
+      : `${API_BASE_URL}/api/files/tree`;
+    try {
+      const res = await fetch(url);
+      if (res.ok) {
+        const data = await res.json();
+        // /api/workspace/tree returns { root, name, tree: [...] }
+        // /api/files/tree returns [...] directly
+        const tree = Array.isArray(data) ? data : data.tree;
+        set({ fileTree: tree || [] });
       }
     } catch (e) {
       console.error('Failed to fetch file tree', e);
@@ -287,18 +409,13 @@ export const useIDEStore = create<IDEState>((set, get) => ({
   fetchFileContent: async (file) => {
     set((state) => {
       const exists = state.openTabs.find((t) => t.id === file.id);
-      if (exists) {
-        return { activeTabId: file.id };
-      }
-      return {
-        openTabs: [...state.openTabs, file],
-        activeTabId: file.id,
-        language: file.language,
-      };
+      if (exists) return { activeTabId: file.id };
+      return { openTabs: [...state.openTabs, file], activeTabId: file.id, language: file.language };
     });
-
     try {
-      const res = await fetch(`${API_BASE_URL}/api/files/content?path=${encodeURIComponent(file.path)}`);
+      const res = await fetch(
+        `${API_BASE_URL}/api/files/content?path=${encodeURIComponent(file.path)}`
+      );
       if (res.ok) {
         const data = await res.json();
         set((state) => ({
@@ -313,25 +430,60 @@ export const useIDEStore = create<IDEState>((set, get) => ({
   },
 
   saveFileContent: async (id) => {
-    const state = get();
-    const tab = state.openTabs.find((t) => t.id === id);
+    const tab = get().openTabs.find((t) => t.id === id);
     if (!tab) return;
-
     try {
-      const res = await fetch(`${API_BASE_URL}/api/files/content?path=${encodeURIComponent(tab.path)}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: tab.content }),
-      });
+      const res = await fetch(
+        `${API_BASE_URL}/api/files/content?path=${encodeURIComponent(tab.path)}`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content: tab.content }),
+        }
+      );
       if (res.ok) {
         set((state) => ({
-          openTabs: state.openTabs.map((t) =>
-            t.id === id ? { ...t, isUnsaved: false } : t
-          ),
+          openTabs: state.openTabs.map((t) => (t.id === id ? { ...t, isUnsaved: false } : t)),
         }));
       }
     } catch (e) {
       console.error('Failed to save file', e);
+    }
+  },
+
+  createNode: async (path: string, isDir: boolean) => {
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/api/files/create?path=${encodeURIComponent(path)}`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isDir }) }
+      );
+      if (res.ok) get().fetchFileTree();
+    } catch (e) {
+      console.error('Failed to create node', e);
+    }
+  },
+
+  deleteNode: async (path: string) => {
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/api/files/delete?path=${encodeURIComponent(path)}`,
+        { method: 'DELETE' }
+      );
+      if (res.ok) get().fetchFileTree();
+    } catch (e) {
+      console.error('Failed to delete node', e);
+    }
+  },
+
+  renameNode: async (path: string, newPath: string) => {
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/api/files/rename?path=${encodeURIComponent(path)}`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ newPath }) }
+      );
+      if (res.ok) get().fetchFileTree();
+    } catch (e) {
+      console.error('Failed to rename node', e);
     }
   },
 }));

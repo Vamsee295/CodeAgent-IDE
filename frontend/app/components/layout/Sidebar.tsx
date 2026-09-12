@@ -16,6 +16,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useIDEStore, FileNode, FileTab } from '../../stores/ideStore';
+import OpenFolderDialog from '../workspace/OpenFolderDialog';
 
 // Detect language from file extension
 function detectLanguage(filename: string): string {
@@ -133,11 +134,14 @@ export default function Sidebar() {
   const sidebarVisible = useIDEStore((s) => s.sidebarVisible);
   const fileTree = useIDEStore((s) => s.fileTree);
   const fetchFileTree = useIDEStore((s) => s.fetchFileTree);
-  const projectName = useIDEStore((s) => s.projectName);
+  const workspaceName = useIDEStore((s) => s.workspaceName);
+  const workspaceRoot = useIDEStore((s) => s.workspaceRoot);
+  const loadWorkspaceFromBackend = useIDEStore((s) => s.loadWorkspaceFromBackend);
   const sidebarWidth = useIDEStore((s) => s.sidebarWidth);
   const selectedNodePath = useIDEStore((s) => s.selectedNodePath);
 
   const [contextMenu, setContextMenu] = React.useState<{ x: number, y: number, path: string, isDir: boolean } | null>(null);
+  const [showOpenFolder, setShowOpenFolder] = React.useState(false);
 
   if (!sidebarVisible) return null;
 
@@ -149,12 +153,13 @@ export default function Sidebar() {
     ai: 'AI Assistant',
   };
 
-  // Fetch real file tree from backend API
+  // Load workspace from backend on mount, then fetch tree
   React.useEffect(() => {
-    if (fileTree.length === 0) {
-      fetchFileTree();
-    }
-  }, [fileTree.length, fetchFileTree]);
+    loadWorkspaceFromBackend().then(() => {
+      if (fileTree.length === 0) fetchFileTree();
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   React.useEffect(() => {
     const handleContextMenuEvent = (e: Event) => {
@@ -173,17 +178,28 @@ export default function Sidebar() {
   }, []);
 
   return (
+    <>
     <div className="ide-sidebar" style={{ width: sidebarWidth, minWidth: sidebarWidth }}>
       <div className="sidebar-header">
-        <span className="sidebar-title">
-          {projectName || panelTitle[activeSidebarPanel] || 'Explorer'}
+        <span className="sidebar-title" title={workspaceRoot || undefined}>
+          {workspaceName
+            ? workspaceName.toUpperCase()
+            : panelTitle[activeSidebarPanel] || 'Explorer'}
         </span>
         {activeSidebarPanel === 'explorer' && (
           <div style={{ display: 'flex', gap: 2 }}>
-            <button className="icon-btn" title="New File" aria-label="New File">
+            <button className="icon-btn" title="New File" aria-label="New File" onClick={() => {
+              const rootPath = fileTree.length > 0 ? fileTree[0].path.substring(0, Math.max(fileTree[0].path.lastIndexOf('/'), fileTree[0].path.lastIndexOf('\\'))) : '';
+              const name = prompt('New file name:');
+              if (name && rootPath) useIDEStore.getState().createNode(`${rootPath}/${name}`, false);
+            }}>
               <FilePlus size={15} />
             </button>
-            <button className="icon-btn" title="New Folder" aria-label="New Folder">
+            <button className="icon-btn" title="New Folder" aria-label="New Folder" onClick={() => {
+              const rootPath = fileTree.length > 0 ? fileTree[0].path.substring(0, Math.max(fileTree[0].path.lastIndexOf('/'), fileTree[0].path.lastIndexOf('\\'))) : '';
+              const name = prompt('New folder name:');
+              if (name && rootPath) useIDEStore.getState().createNode(`${rootPath}/${name}`, true);
+            }}>
               <FolderPlus size={15} />
             </button>
             <button className="icon-btn" onClick={fetchFileTree} title="Refresh" aria-label="Refresh">
@@ -195,9 +211,36 @@ export default function Sidebar() {
       <div className="sidebar-content">
         {activeSidebarPanel === 'explorer' && (
           <>
-            {fileTree.map((node) => (
-              <FileTreeItem key={node.path} node={node} depth={0} />
-            ))}
+            {fileTree.length === 0 && !workspaceRoot ? (
+              /* No workspace open — prompt to open one */
+              <div style={{ padding: '20px 16px', display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start' }}>
+                <span style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                  No folder open.
+                </span>
+                <button
+                  onClick={() => setShowOpenFolder(true)}
+                  style={{
+                    background: 'var(--accent)',
+                    color: '#fff',
+                    border: 'none',
+                    borderRadius: 'var(--radius-sm)',
+                    padding: '5px 12px',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  <FolderOpen size={13} /> Open Folder
+                </button>
+              </div>
+            ) : (
+              fileTree.map((node) => (
+                <FileTreeItem key={node.path} node={node} depth={0} />
+              ))
+            )}
           </>
         )}
         {activeSidebarPanel === 'search' && (
@@ -243,11 +286,31 @@ export default function Sidebar() {
           }}
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="command-item" onClick={() => setContextMenu(null)}>New File</div>
-          <div className="command-item" onClick={() => setContextMenu(null)}>New Folder</div>
+          <div className="command-item" onClick={() => {
+            const name = prompt('New file name:');
+            if (name) useIDEStore.getState().createNode(`${contextMenu.path}/${name}`, false);
+            setContextMenu(null);
+          }}>New File</div>
+          <div className="command-item" onClick={() => {
+            const name = prompt('New folder name:');
+            if (name) useIDEStore.getState().createNode(`${contextMenu.path}/${name}`, true);
+            setContextMenu(null);
+          }}>New Folder</div>
           <div className="divider" style={{ margin: '4px 0' }} />
-          <div className="command-item" onClick={() => setContextMenu(null)}>Rename</div>
-          <div className="command-item" onClick={() => setContextMenu(null)} style={{ color: 'var(--error)' }}>Delete</div>
+          <div className="command-item" onClick={() => {
+            const name = prompt('New name:', contextMenu.path.split(/[/\\]/).pop());
+            if (name) {
+              const dir = contextMenu.path.substring(0, Math.max(contextMenu.path.lastIndexOf('/'), contextMenu.path.lastIndexOf('\\')));
+              useIDEStore.getState().renameNode(contextMenu.path, `${dir}/${name}`);
+            }
+            setContextMenu(null);
+          }}>Rename</div>
+          <div className="command-item" onClick={() => {
+            if (confirm(`Are you sure you want to delete ${contextMenu.path}?`)) {
+              useIDEStore.getState().deleteNode(contextMenu.path);
+            }
+            setContextMenu(null);
+          }} style={{ color: 'var(--error)' }}>Delete</div>
           <div className="divider" style={{ margin: '4px 0' }} />
           <div className="command-item" onClick={() => {
             navigator.clipboard.writeText(contextMenu.path);
@@ -256,5 +319,9 @@ export default function Sidebar() {
         </div>
       )}
     </div>
+
+    {/* Open Folder Dialog rendered outside sidebar */}
+    {showOpenFolder && <OpenFolderDialog onClose={() => setShowOpenFolder(false)} />}
+    </>
   );
 }

@@ -16,9 +16,13 @@ except ImportError:
     WINPTY_AVAILABLE = False
 
 
-def _find_shell() -> str:
+def _find_shell(preferred: Optional[str] = None) -> str:
     """Find the best available shell on Windows."""
-    for candidate in ["powershell.exe", "pwsh.exe", "cmd.exe"]:
+    candidates = ["powershell.exe", "pwsh.exe", "cmd.exe"]
+    if preferred:
+        candidates.insert(0, preferred)
+        
+    for candidate in candidates:
         path = shutil.which(candidate)
         if path:
             return path
@@ -31,14 +35,14 @@ class PtySession:
     Reads output asynchronously and calls the provided `on_data` callback.
     """
 
-    def __init__(self, session_id: str, cwd: str, cols: int = 120, rows: int = 30):
+    def __init__(self, session_id: str, cwd: str, cols: int = 120, rows: int = 30, shell: Optional[str] = None):
         self.session_id = session_id
         self.cwd = cwd
         self.cols = cols
         self.rows = rows
 
         self._pty: Optional[winpty.PTY] = None
-        self._shell = _find_shell()
+        self._shell = _find_shell(shell)
         self._alive = False
 
         self._on_data_callbacks: list[Callable[[str], Awaitable[None]]] = []
@@ -56,13 +60,13 @@ class PtySession:
     def start(self):
         """Spawn the PTY process."""
         if not WINPTY_AVAILABLE:
-            raise RuntimeError("pywinpty is not installed.")
+            raise RuntimeError("pywinpty is not installed. Please run `pip install pywinpty` inside the active environment.")
 
         self._pty = winpty.PTY(self.cols, self.rows)
         # Spawn shell
         env_dict = os.environ.copy()
         env_dict["TERM"] = "xterm-256color"
-        env_str = "\0".join([f"{k}={v}" for k, v in env_dict.items()]) + "\0"
+        env_str = "\0".join([f"{k}={v}" for k, v in env_dict.items()]) + "\0\0" # Ensure double null termination
         
         target_cwd = self.cwd if os.path.isdir(self.cwd) else os.path.expanduser("~")
         self._pty.spawn(

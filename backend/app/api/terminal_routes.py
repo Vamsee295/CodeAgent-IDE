@@ -21,9 +21,10 @@ import json
 import uuid
 import os
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, HTTPException
 
 from app.terminal.manager import terminal_manager
+from app.core.workspace_state import workspace_state
 
 router = APIRouter(prefix="/api/terminal", tags=["terminal"])
 
@@ -34,11 +35,28 @@ async def list_sessions():
     return {"sessions": terminal_manager.list_sessions()}
 
 
+from pydantic import BaseModel
+from typing import Optional
+
+class CreateSessionRequest(BaseModel):
+    cwd: Optional[str] = None   # If None, defaults to workspace root
+    shell: Optional[str] = None
+
 @router.post("/create")
-async def create_session(cwd: str = "C:\\"):
+async def create_session(req: CreateSessionRequest):
     """Create a new terminal session and return its ID."""
+    # Default cwd: workspace root > user home
+    cwd = req.cwd
+    if not cwd:
+        if workspace_state.is_open():
+            cwd = workspace_state.root
+        else:
+            cwd = os.path.expanduser("~")
     session_id = str(uuid.uuid4())
-    terminal_manager.create_session(session_id, cwd=cwd)
+    try:
+        terminal_manager.create_session(session_id, cwd=cwd, shell=req.shell)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
     return {"session_id": session_id}
 
 
@@ -62,8 +80,11 @@ async def terminal_websocket(websocket: WebSocket, session_id: str):
     # Look for an existing session or create one
     session = terminal_manager.get_session(session_id)
     if session is None:
-        # Auto-create if not found
-        cwd = os.path.expanduser("~")
+        # Auto-create if not found — use workspace root if available
+        if workspace_state.is_open():
+            cwd = workspace_state.root
+        else:
+            cwd = os.path.expanduser("~")
         try:
             session = terminal_manager.create_session(session_id, cwd=cwd)
         except Exception as e:

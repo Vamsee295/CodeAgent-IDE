@@ -13,6 +13,7 @@ import StatusBar from './components/layout/StatusBar';
 import CommandPalette from './components/command-palette/CommandPalette';
 import QuickOpen from './components/command-palette/QuickOpen';
 import SettingsModal from './components/settings/SettingsModal';
+import OpenFolderDialog from './components/workspace/OpenFolderDialog';
 import { useIDEStore } from './stores/ideStore';
 import EditorBreadcrumb from './components/editor/EditorBreadcrumb';
 import { useCommandRegistry } from './core/commands';
@@ -25,6 +26,9 @@ export default function IDELayout() {
   const toggleBottomPanel = useIDEStore((s) => s.toggleBottomPanel);
   const toggleAIPanel = useIDEStore((s) => s.toggleAIPanel);
   const closeTab = useIDEStore((s) => s.closeTab);
+  const loadWorkspaceFromBackend = useIDEStore((s) => s.loadWorkspaceFromBackend);
+
+  const [openFolderOpen, setOpenFolderOpen] = useState(false);
 
   const registry = useCommandRegistry();
   
@@ -35,6 +39,12 @@ export default function IDELayout() {
   const setSidebarWidth = useIDEStore((s) => s.setSidebarWidth);
   const sidebarVisible = useIDEStore((s) => s.sidebarVisible);
   const [isResizingSidebar, setIsResizingSidebar] = useState(false);
+
+  // Initialize workspace from backend on startup
+  React.useEffect(() => {
+    loadWorkspaceFromBackend();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -65,6 +75,13 @@ export default function IDELayout() {
         // Normal character keys
         return key === eKey;
       };
+
+      // Global: open folder dialog
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
+        e.preventDefault();
+        setOpenFolderOpen(true);
+        return;
+      }
 
       for (const cmd of registry) {
         if (cmd.keybinding) {
@@ -171,6 +188,7 @@ export default function IDELayout() {
       <CommandPalette />
       <QuickOpen />
       <SettingsModal />
+      {openFolderOpen && <OpenFolderDialog onClose={() => setOpenFolderOpen(false)} />}
     </div>
   );
 }

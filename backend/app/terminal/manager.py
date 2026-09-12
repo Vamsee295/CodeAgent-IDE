@@ -19,12 +19,13 @@ class TerminalManager:
         cwd: str = "C:\\",
         cols: int = 120,
         rows: int = 30,
+        shell: Optional[str] = None,
     ) -> PtySession:
         """Create a new PTY session and start it."""
         # Prefer workspace root or home dir as cwd
         resolved_cwd = cwd if os.path.isdir(cwd) else os.path.expanduser("~")
 
-        session = PtySession(session_id, cwd=resolved_cwd, cols=cols, rows=rows)
+        session = PtySession(session_id, cwd=resolved_cwd, cols=cols, rows=rows, shell=shell)
         session.start()
         self._sessions[session_id] = session
         return session

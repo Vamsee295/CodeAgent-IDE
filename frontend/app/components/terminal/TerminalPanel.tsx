@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { Plus, Trash2, X, Power } from 'lucide-react';
 import { useTerminalStore } from '../../stores/terminalStore';
+import { useIDEStore } from '../../stores/ideStore';
 import { API_BASE_URL } from '../../core/config';
 
 // xterm.js must be dynamically imported (browser only, no SSR)
@@ -12,29 +13,37 @@ const XTermView = dynamic(() => import('./XTermView'), { ssr: false });
 export default function TerminalPanel() {
   const { tabs, activeTabId, createTab, closeTab, setActiveTab, markDead } = useTerminalStore();
   const initialized = useRef(false);
+  const workspaceRoot = useIDEStore((s) => s.workspaceRoot);
 
-  const handleNewTerminal = useCallback(async () => {
+  const handleNewTerminal = useCallback(async (shell?: string) => {
+    // Use workspace root as cwd if available, otherwise let backend decide
+    const cwd = workspaceRoot || undefined;
     try {
-      // Ask backend to allocate a session
       const res = await fetch(`${API_BASE_URL}/api/terminal/create`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cwd, shell }),
       });
       const { session_id } = await res.json();
+      const tabTitle = shell
+        ? (shell.toLowerCase().includes('pwsh') || shell.toLowerCase().includes('powershell')
+            ? `PowerShell`
+            : `CMD`)
+        : `Terminal`;
       useTerminalStore.setState((s) => {
+        const count = s.tabs.filter(t => t.title.startsWith(tabTitle)).length;
         const newTab = {
           id: session_id,
-          title: `PowerShell ${s.tabs.length + 1}`,
-          cwd: 'C:\\',
+          title: count > 0 ? `${tabTitle} ${count + 1}` : tabTitle,
+          cwd: cwd || 'C:\\',
           alive: true,
         };
         return { tabs: [...s.tabs, newTab], activeTabId: session_id };
       });
     } catch {
-      // Fallback: create a tab using client-generated UUID
       createTab();
     }
-  }, [createTab]);
+  }, [createTab, workspaceRoot]);
 
   const handleCloseTab = useCallback(async (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();

@@ -52,8 +52,14 @@ export default function QuickOpen() {
         setIsOpen(true);
       }
     };
+    const openHandler = () => setIsOpen(true);
+    
     window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
+    window.addEventListener('ide:openQuickOpen', openHandler);
+    return () => {
+      window.removeEventListener('keydown', handler);
+      window.removeEventListener('ide:openQuickOpen', openHandler);
+    };
   }, []);
 
   const handleKeyDown = useCallback(

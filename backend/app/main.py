@@ -5,6 +5,7 @@ from app.core.config import settings
 from app.core.database import init_db
 from app.api import files, ai, settings as settings_api
 from app.api import terminal_routes
+from app.api import workspace as workspace_api
 from app.terminal.manager import terminal_manager
 
 app = FastAPI(
@@ -28,6 +29,7 @@ app.include_router(files.router)
 app.include_router(ai.router)
 app.include_router(settings_api.router)
 app.include_router(terminal_routes.router)
+app.include_router(workspace_api.router)
 
 
 @app.on_event("startup")
